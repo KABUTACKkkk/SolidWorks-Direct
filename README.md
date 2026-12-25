@@ -18,6 +18,19 @@ Features verified on SOLIDWORKS 2024 SP5:
 - CAD geometry export and geometric consistency checks.
 - Automatic fluid-domain extraction and export of fluid-domain geometry for CFD simulation.
 
+## Lower AI usage
+
+Reusable local Python workflows reduce the need to generate repetitive CAD code and repeatedly inspect long tool outputs.
+
+In two development runs on December 24, 2026, the measured increase in the Codex 5-hour usage meter went from 7 to 4 percentage points (about **43% lower**), while output tokens fell from 11,039 to 4,935 (about **55% lower**).
+
+| Development run | 5-hour usage increase | Output tokens |
+|---|---:|---:|
+| Earlier run (stage 4) | +7 pp | 11,039 |
+| Later run (stage 5) | +4 pp | 4,935 |
+
+These are observed development-run results; the tasks differed, so they are not a controlled same-task benchmark.
+
 ## Getting started
 
 Requirements: Windows, SOLIDWORKS 2024 and Python 3.12.
