@@ -16,6 +16,7 @@ Features verified on SOLIDWORKS 2024 SP5:
 - Assembly mates, position checks, interference inspection and material and mass properties.
 - Editing independent model copies and preserving the original files.
 - CAD geometry export and geometric consistency checks.
+- Automatic fluid-domain extraction and export of fluid-domain geometry for CFD simulation.
 
 ## Getting started
 
