@@ -1,0 +1,4 @@
+interface:
+  display_name: "SolidWorks Direct"
+  short_description: "本机 SolidWorks 参数化建模、装配体自动配合与干涉检查"
+  default_prompt: "使用 $solidworks-direct 在本机 SolidWorks 建立零件或装配体并验收。"
