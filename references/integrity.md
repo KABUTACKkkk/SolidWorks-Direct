@@ -6,8 +6,8 @@
 & $sw audit-sketches .\audit.json --mode engineering
 & $sw validate .\task.json
 & $sw project .\task.json
-& $sw stale '.\task.json'
-& $sw sync '.\task.json'
+& $sw stale 'D:\SW模型\JetFan-55\task.json'
+& $sw sync 'D:\SW模型\JetFan-55\task.json'
 & $sw mass .\mass.json
 & $sw databases 6061
 ```

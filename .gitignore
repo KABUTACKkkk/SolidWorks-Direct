@@ -30,3 +30,5 @@ exports/
 logs/
 private/
 references/aero12.json
+
+*.local

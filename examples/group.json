@@ -1,0 +1,44 @@
+{
+ "project": "同轴展示",
+ "intent": "论文插图",
+ "mode": "strict",
+ "structure": {
+  "components": {
+   "座": {
+    "display_group": "台阶体",
+    "ops": [
+     [
+      "circle",
+      "底圆",
+      10
+     ],
+     [
+      "boss",
+      "底座",
+      "底圆",
+      5
+     ]
+    ]
+   },
+   "柱": {
+    "display_group": "台阶体",
+    "ops": [
+     [
+      "circle",
+      "上圆",
+      6,
+      0,
+      0,
+      5
+     ],
+     [
+      "boss",
+      "立柱",
+      "上圆",
+      12
+     ]
+    ]
+   }
+  }
+ }
+}

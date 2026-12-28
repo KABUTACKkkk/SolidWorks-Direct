@@ -96,6 +96,7 @@ def edit_copy(session, job):
         except Exception as exc:
             for d in sorted(get(session.app, "GetDocuments") or (), key=lambda d: -d.GetType):
                 if Path(d.GetPathName) in paths.values():
+                    require(not d.GetSaveFlag, "dirty copy retained, rollback blocked: "+d.GetTitle)
                     session.app.CloseDoc(d.GetTitle)
             require(
                 not any(Path(r["path"]) in paths.values() for r in session.documents()),
@@ -168,6 +169,7 @@ def apply_changes(session, job, paths):
         results[key] = dict(before=before, after=after, graph=graph(d))
         owner.save()
         if key != root:
+            require(not owner.guard().GetSaveFlag,"dirty copy")
             session.app.CloseDoc(owner.title)
     log = paths[root].with_suffix(".changes.json")
     import json

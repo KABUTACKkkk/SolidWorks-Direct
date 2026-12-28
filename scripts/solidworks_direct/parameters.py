@@ -75,10 +75,12 @@ def equations(owner, table, expect=None):
     count = len(d.GetBodies2(0, False) or ()) if d.GetType == 1 else None
     old = graph(d)
     by = {r["key"]: r for r in old}
+    order = equation_order(table, old)
     added = []
     changed = []
     try:
-        for key, expr in table.items():
+        for key in order:
+            expr = table[key]
             line = f'"{key}" = {expr}'
             if key in by:
                 r = by[key]
@@ -111,7 +113,11 @@ def equations(owner, table, expect=None):
         for r in reversed(changed):
             indexed(eq, "Equation", r["index"], r["expression"])
         get(eq, "EvaluateAll")
-        rebuild(d)
+        restored = rebuild(d)
+        if count is not None:
+            require(restored["solids"] == count, "rollback changed solid count")
+            require({f.Name: status(f.GetSpecificFeature2)[0] for f in sketches(d)} == prior,
+                    "rollback changed sketch state")
         require(
             [r["expression"] for r in graph(d)] == [r["expression"] for r in old], "rollback mismatch"
         )
@@ -171,3 +177,21 @@ def suppress(owner, states):
             set_state(k, v)
         rebuild(d)
         raise
+
+def equation_order(table, old=()):
+    """Order new assignments and reject cycles touching them before COM mutation."""
+    from graphlib import TopologicalSorter
+    edges = {r["key"]: r["depends"] for r in old}
+    for name, expr in table.items():
+        require(name.strip() and not any(ch in name for ch in ['"', '=', '\n', '\r']),
+                "invalid equation name")
+        edges[name] = re.findall(r'"([^"]+)"', str(expr))
+    needed, pending = {}, list(table)
+    while pending:
+        name = pending.pop()
+        if name in needed:
+            continue
+        needed[name] = [x for x in edges[name] if x in edges]
+        pending.extend(needed[name])
+    return [k for k in TopologicalSorter(needed).static_order() if k in table]
+

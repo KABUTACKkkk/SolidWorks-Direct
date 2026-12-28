@@ -72,10 +72,14 @@ def derived(session, path, bodies, save=False):
     get(mass, "Recalculate")
     precise = mass.Volume * 1e9
     require(precise > 0 and mass.AccuracyLevel == 2, "mass accuracy")
-    if save:
-        p.save()
+    if not save:
+        from uuid import uuid4
+        p.path=path.parent/".sw-direct"/("derived_"+uuid4().hex+".SLDPRT")
+        p.path.parent.mkdir(exist_ok=True)
+    p.save()
     record = export(p, path)
     p.guard()
+    require(not p.doc.GetSaveFlag,"dirty derived part")
     session.app.CloseDoc(p.title)
     return dict(record, bodies=rows, high_mm3=precise)
 
@@ -126,6 +130,10 @@ def prepare(asm, spec, plan):
     info = p.audit()
     p.save()
     stock = get(p.doc.GetBodies2(0, False)[0], "Copy")
+    s.app.ActivateDoc3(asm.title, False, 2, ref())
+    asm.guard()
+    require(not p.doc.GetSaveFlag,"dirty blank")
+    s.app.CloseDoc(p.title)
     s.app.ActivateDoc3(asm.title, False, 2, ref())
     asm.guard()
     regions, trace = domains(asm, stock, spec["tools"], spec.get("split"))

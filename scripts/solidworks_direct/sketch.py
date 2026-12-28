@@ -195,10 +195,15 @@ class Sketch:
         anchor=None,
         outline=None,
         closed=None,
+        auto_define=True,
     ):
         from .constraints import REL, finish, native_dimensions, prepare
 
+        from .constraints import validate_relations, control_spline, planned_dimensions
         prepared = prepare(rows)
+        validate_relations(prepared, relations)
+        if dims:
+            dims = list(planned_dimensions(prepared, dims))
         space = plane == "3D"
         base = None if space else self.base(plane)
         d = self._start(name)
@@ -245,6 +250,9 @@ class Sketch:
                     if len(a) > 2 and a[2] and m.dist(pts[0], pts[-1]) > 1e-7:
                         pts.append(pts[0])
                     e = sm.CreateSpline2(doubles(v for p in pts for v in local(p)), True)
+                    if a[3]:
+                        require(e is not None, "spline creation failed")
+                        control_spline(e, a[3], local)
                     p = pts[0]
                 elif kind == "circle":
                     p = plus(xyz(a[0]), (a[1], 0, 0))
@@ -272,11 +280,17 @@ class Sketch:
             def select(ids):
                 d.ClearSelection2(True)
                 for i in ids:
-                    obj = (
-                        entities[i]
-                        if isinstance(i, int)
-                        else get(entities[i[0]], "Get" + i[1] + "Point2")
-                    )
+                    if isinstance(i, int):
+                        obj = entities[i]
+                    elif i == "origin":
+                        from .core import features
+                        origin = next(f for f in features(d) if f.GetTypeName2 == "OriginProfileFeature")
+                        obj = get(origin.GetSpecificFeature2, "GetSketchPoints2")[0]
+                    elif i[1] == "Spline":
+                        obj = get(entities[i[0]], "GetPoints2")[i[2]]
+                    else:
+                        require(i[1] in ("Start", "End", "Center", "Major", "Minor"), "point type")
+                        obj = get(entities[i[0]], "Get" + i[1] + "Point2")
                     require(obj.Select4(True, NULL), "constraint selection")
 
             seen = set()
@@ -292,7 +306,7 @@ class Sketch:
                 require(not app.GetUserPreferenceToggle(10), "dimension prompt")
             native_dimensions(d, select, dims, local)
             d.ClearSelection2(True)
-            finish(self, name, space, any(k == "spline" for k, _ in prepared))
+            finish(self, name, space, any(k == "spline" for k, _ in prepared), auto_define=auto_define)
             if first is not None:
                 self.points[name] = world(first if anchor is None else anchor)
             if outline is None and len(rows) == 1 and rows[0][0] == "loop":

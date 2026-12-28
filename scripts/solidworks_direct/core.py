@@ -9,7 +9,7 @@ import win32com.client as com
 from PIL import Image
 
 NULL = com.VARIANT(pc.VT_DISPATCH, None)
-DEFAULT_ROOT = Path.home() / "Documents" / "SolidWorks-Direct"
+DEFAULT_ROOT = Path(r"D:\SW模型")
 
 
 def project_path(project, filename):
@@ -54,6 +54,23 @@ def features(doc):
 
 
 def connect(pid=None):
+    from .runtime import diagnostics
+    import time
+    diag=diagnostics(pid)
+    candidates=[r["pid"] for r in diag["processes"] if r["session"]==diag["session"] and (r["windows"] or r["rot"])]
+    require(pid or len(candidates)<2, f"多个实例，请指定 --pid {candidates}")
+    target=pid or (candidates[0] if candidates else None)
+    for delay in (0,.35,1.0):
+        time.sleep(delay)
+        try:
+            return _attach(target)
+        except (SWError,pc.com_error) as exc:
+            last=str(exc)
+    after=diagnostics(target)
+    hint="process exited" if diag["processes"] and not after["processes"] else "not visible in session" if not after["processes"] else "busy" if any(x in last for x in ("80010001","8001010A")) else "ROT unavailable"
+    raise SWError(f"{hint}: {after} {last}")
+
+def _attach(pid=None):
     errors = []
     for prog in ("SldWorks.Application", "SldWorks.Application.32"):
         try:
@@ -130,13 +147,15 @@ class Session:
         self.app = app
         self.pid = get(app, "GetProcessID")
         self.version = get(app, "RevisionNumber")
+        from .runtime import Manager
+        self.manager=Manager(self)
 
     def documents(self):
         return [describe(d) for d in get(self.app, "GetDocuments") or ()]
 
     def inspect(self, detailed=False):
         doc = self.app.ActiveDoc
-        result = dict(pid=self.pid, version=self.version, documents=self.documents())
+        result = dict(pid=self.pid, version=self.version, documents=self.documents(), resources=self.manager.sample("inspect",False))
         if doc is None:
             return result
         result.update(
@@ -181,6 +200,7 @@ class Session:
         path = Path(path).resolve() if path is not None else project_path(project, filename)
         require(path.suffix.lower() == ".sldprt" and not path.exists(), "文件已存在或扩展名不符")
         before = self.documents()
+
         require(
             all(Path(x["title"]).stem.lower() != path.stem.lower() for x in before), "已打开同名文档"
         )
@@ -195,6 +215,7 @@ class Session:
             and all(x["title"] != doc.GetTitle for x in before),
             "未取得独立新件",
         )
+        self.manager.refresh(doc)
         return Part(self, doc, path)
 
 
@@ -218,9 +239,14 @@ class Owned:
         return self.doc
 
     def save(self):
+        import time
+        started=time.perf_counter()
         d = self.guard()
         e, w = ref(), ref()
         if self.saved:
+            if self.path in self.session.manager.saved:
+                from .master import digest
+                require(digest(self.path)==self.session.manager.saved[self.path],"外部文件变化，停止保存")
             ok = d.Save3(1, e, w)
         else:
             require(not self.path.exists(), "拒绝覆盖已有文件")
@@ -235,11 +261,25 @@ class Owned:
             f"保存失败 {self.events[-1]}",
         )
         self.title, self.saved = d.GetTitle, True
+        self.session.manager.record(self.path)
+        self.session.manager.write(dict(save=self.path.name,seconds=time.perf_counter()-started))
 
     def reopen(self):
+        import time
+        started=time.perf_counter()
         d = self.guard()
         require(self.saved and not d.GetSaveFlag and self.path.is_file(), "必须先保存当前零件")
         app = self.session.app
+        if d.GetType==2:
+            for c in d.GetComponents(False) or ():
+                model=get(c,"GetModelDoc2")
+                require(model and not model.GetSaveFlag,"unsaved or unresolved reference "+c.Name2)
+            model=c=None
+        if hasattr(self,"components"):
+            self.components={}
+            self.face_cache={}
+        self.doc=None
+        del d
         app.CloseDoc(self.title)
         require(not any(Path(r["path"]) == self.path for r in self.session.documents()), "关闭失败")
         e, w = ref(), ref()
@@ -252,6 +292,7 @@ class Owned:
             f"重开失败 {self.events[-1]}",
         )
         self.doc, self.title = opened, opened.GetTitle
+        self.session.manager.write(dict(reopen=self.path.name,seconds=time.perf_counter()-started))
         self.guard()
 
     def capture(self, filename, view=None):

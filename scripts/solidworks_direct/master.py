@@ -4,6 +4,7 @@ import ast
 import hashlib
 import json
 import math
+import re
 import operator
 from pathlib import Path
 
@@ -44,6 +45,8 @@ def resolve(job):
         "invalid master values",
     )
     pending = dict(job.get("derived", {}))
+    require(all(k.isidentifier() and isinstance(e, str) for k,e in pending.items()),
+            "invalid derived variable")
     require(not p.keys() & pending.keys(), "duplicate variables")
     while pending:
         for k, e in list(pending.items()):
@@ -71,10 +74,18 @@ def resolve(job):
         if isinstance(obj, str) and obj.startswith("="):
             return value(obj[1:], p)
         if isinstance(obj, str) and "{" in obj:
-            return obj.format_map(p)
+            # Windows temporary roots may include literal shell GUIDs.
+            guarded = re.sub(r"\{[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\}",
+                             lambda m: "{" + m[0] + "}", obj)
+            return guarded.format_map(p)
         return obj
 
-    return p, fill(job["template"])
+    from .planning import FIELDS
+    resolved = fill(job["template"])
+    for field in [*FIELDS, "mode"]:
+        if field in job:
+            resolved[field] = job[field]
+    return p, resolved
 
 
 def fingerprint(obj):
@@ -94,6 +105,8 @@ def stale(root, job):
     ]
     params = resolve(job)[0]
     different = data["parameters"] != params or data["template"] != fingerprint(job["template"])
+    if "resolved" in data:
+        different |= data["resolved"] != fingerprint(resolve(job)[1])
     missing = [
         k for k, v in data["derived"].items() if not (root / k).is_file() or digest(root / k) != v
     ]
@@ -103,3 +116,37 @@ def stale(root, job):
         master_changed=different,
         derived=missing,
     )
+
+def dependencies(job):
+    """Return direct dependencies, a valid evaluation order and part-level impact."""
+    import string
+    p, filled = resolve(job)
+
+    def names(expr):
+        return {node.id for node in ast.walk(ast.parse(expr, mode="eval"))
+                if isinstance(node, ast.Name) and node.id in p}
+
+    edges = {k: sorted(names(expr)) for k, expr in job.get("derived", {}).items()}
+
+    def uses(x):
+        if isinstance(x, dict):
+            x = list(x.values())
+        if isinstance(x, list):
+            return set().union(*(uses(v) for v in x))
+        if isinstance(x, str):
+            if x.startswith("="):
+                return names(x[1:])
+            if "{" in x:
+                return {k for _,k,_,_ in string.Formatter().parse(x) if k in p}
+        return set()
+
+    affected = {}
+    for part, spec in job["template"].get("parts", {}).items():
+        deps = uses(spec)
+        for k in reversed(p):
+            if k in deps:
+                deps.update(edges.get(k, []))
+        affected[part] = sorted(deps)
+    return dict(values=p, order=list(p), derived=edges, script_parts=affected,
+                native_equations={k:list(v["equations"]) for k,v in filled.get("parts",{}).items()
+                                  if v.get("equations")})

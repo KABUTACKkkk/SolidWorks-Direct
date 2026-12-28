@@ -44,7 +44,7 @@ def faces(doc, spec):
 
 
 class Mechanical:
-    def revolve(self, name, profile, axis, deg=360, reverse=False, cut=False):
+    def revolve(self, name, profile, axis, deg=360, reverse=False, cut=False, merge=True):
         require(0 < deg <= 360, "revolve angle")
         d = self._start(name)
         self._pick(profile)
@@ -68,7 +68,7 @@ class Mechanical:
                 0,
                 0.0,
                 0.0,
-                True,
+                merge,
                 True,
                 True,
             ),
@@ -114,7 +114,7 @@ class Mechanical:
         )
         return self._record(f, name)
 
-    def sweep(self, name, profile, path, guides=(), cut=False):
+    def sweep(self, name, profile, path, guides=(), cut=False, merge=True):
         d = self._start(name)
         self._pick(profile, False, 1)
         self._pick(path, True, 4)
@@ -125,7 +125,7 @@ class Mechanical:
         return self._record(
             fm.InsertCutSwept3(*args, True, True, 0.0, True)
             if cut
-            else fm.InsertProtrusionSwept3(*args, True, True, True, 0.0, True),
+            else fm.InsertProtrusionSwept3(*args, merge, True, True, 0.0, True),
             name,
         )
 
@@ -249,7 +249,12 @@ class Mechanical:
 
     def combine(self, name, operation, body, tools):
         d = self._start(name)
-        bs = {b.Name: b for b in d.GetBodies2(0, False)}
+        from .bodies import find_body
+        require(tools and len(set([body, *tools])) == len(tools) + 1, "distinct tool solids")
+        bs = {k: find_body(d, k) for k in [body, *tools]}
+        require(len({b.Name for b in bs.values()}) == len(bs), "duplicate tool solid")
+        for b in bs.values():
+            self.body_styles.pop(b.Name, None)
         main = bs[body] if operation == "subtract" else NULL
         selected = [bs[x] for x in (tools if operation == "subtract" else [body, *tools])]
         return self._record(

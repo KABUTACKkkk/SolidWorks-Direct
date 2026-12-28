@@ -38,7 +38,11 @@ def interferences(asm):
         get(manager, "Done")
 
 
-def sample(asm, driver, axis, start, end, step, origin=(0, 0, 0), followers=(), clearances=()):
+def sample(asm, driver, axis, start, end, step, origin=(0, 0, 0), followers=(), clearances=(),
+           kind="rotation"):
+    from .geometry import unit, xyz
+    require(kind in ("rotation", "translation"), "unknown motion")
+    direction = unit(xyz(axis))
     d = asm.guard()
     tracked = dict(asm.components)
     tracked.update({k: asm.component(k) for k in followers})
@@ -63,18 +67,28 @@ def sample(asm, driver, axis, start, end, step, origin=(0, 0, 0), followers=(), 
 
     try:
         for deg in angles(start, end, step):
-            r = rotation(axis, deg)
-            target = {k: pose(v, r, origin) if k in moving else v for k, v in before.items()}
+            if kind == "rotation":
+                r = rotation(direction, deg)
+                target = {k: pose(v, r, origin) if k in moving else v for k, v in before.items()}
+            else:
+                target = {k: v.copy() for k, v in before.items()}
+                for k in moving:
+                    target[k][9:12] = plus(before[k][9:12], direction, deg / 1000)
             if deg:
                 solve(target[driver])
             elif results:
                 solve(before[driver])
             compare(target)
-            row = dict(deg=deg, hits=interferences(asm))
-            for a, b in clearances:
+            row = dict(hits=interferences(asm))
+            row["deg" if kind == "rotation" else "mm"] = deg
+            for a, b, *limits in clearances:
                 row.setdefault("gap_mm", {})[a + "/" + b] = distance(
                     d, asm.component(a), asm.component(b)
                 )["mm"]
+                if limits:
+                    gap = row["gap_mm"][a + "/" + b]
+                    require(len(limits) <= 2 and gap >= limits[0] and
+                            (len(limits) == 1 or gap <= limits[1]), f"gap {gap} at {deg}")
             results.append(row)
     finally:
         asm.guard()

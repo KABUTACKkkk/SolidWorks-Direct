@@ -1,0 +1,56 @@
+{
+ "project": "示例_mb09b",
+ "file": "示例_mb09b.SLDPRT",
+ "solids": 2,
+ "visualization": "visible",
+ "ops": [
+  [
+   "circle",
+   "A",
+   8
+  ],
+  [
+   "boss",
+   "Left",
+   "A",
+   10
+  ],
+  [
+   "body",
+   "左体",
+   "Left",
+   {
+    "rgb": [
+     1,
+     0,
+     0
+    ],
+    "transparency": 0.2
+   }
+  ],
+  [
+   "circle",
+   "B",
+   5,
+   25
+  ],
+  [
+   "separate",
+   "Right",
+   "B",
+   10
+  ],
+  [
+   "body",
+   "右体",
+   "Right",
+   {
+    "rgb": [
+     0,
+     0,
+     1
+    ]
+   }
+  ]
+ ]
+}

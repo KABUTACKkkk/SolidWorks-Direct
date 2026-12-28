@@ -36,3 +36,53 @@ foil 的 chord 为弦长，thickness 为厚弦比，angle 相对局部 X，offse
 
 过滤器可组合 feature、radius、cylinder=[轴上一点,方向]、plane=[法向,沿单位法向的有符号距离]。例如 ["fillet","Blend",[[{"radius":15},{"plane":[[0,0,1],12]}]],0.5]。
 
+
+## 0.9 原生多实体
+
+将实体预期数写入单件任务的 solids，未写仍严格检查 1 个，参数编辑及回滚沿用最近一次验收的数量。每次创建特征即读错误和警告，重建后复核特征、草图、实体有效性。独立 build 在保存重开后再验。不要把图元数量当作实体数量。
+
+```json
+{
+  "project":"双体演示09",
+  "file":"试样.SLDPRT",
+  "solids":2,
+  "ops":[
+    ["circle","左截面",8],
+    ["boss","左拉伸","左截面",10],
+    ["body","红色筒","左拉伸",{"rgb":[1,0,0],"transparency":0.2}],
+    ["circle","右截面",5,25],
+    ["separate","右拉伸","右截面",10],
+    ["body","蓝色筒","右拉伸",{"rgb":[0,0,1]}],
+    ["bodyCheck","右筒定位","蓝色筒",{"bounds":[[20,-5,0],[30,5,10]],"on_surface":[[25,0,10]],"projections":[[[0,0,1],0,10]]}]
+  ]
+}
+```
+
+实体按当前名称查找，找不到名称才按特征的所有面反查唯一实体。特征跨多个实体、被后续操作完全消耗或已改名时，必须重新定位。布尔运算先按原名查找全部参与体，再按最终结构重新执行 body。镜像、分割、切除可能导致名称变化，建议最后命名及赋外观。
+
+|操作|名称后的参数|
+|---|---|
+|separateRevolve、separateLoft、separateSweep|和对应的 revolve、loft、sweep 相同，关闭合并|
+|scopeCut、scopeBoss|轮廓名、实体名数组、深度、可选 reverse。切除 null 深度贯穿。默认沿原 boss/cut 方向，反向传 true|
+|body|源实体名或唯一特征名、可选属性字典。操作名作为实体新名字，rgb 和 transparency 为 0..1，可给 material 和材料库 database。材料通过 IBody2 设置，外观另行回读|
+|bodyMove|实体名数组、平移向量 mm、额外复制数 0、XYZ 旋转角数组 °、旋转中心 mm。平移与旋转分两步|
+|bodyMirror|实体名数组、面名、可选是否合并，默认 false|
+|bodyLinear、bodyPattern|实体名数组、轴名、含种子的总数、线性节距 mm 或圆周总角度 °（默认 360）、可选反向|
+|split|切割基准面、拆分后的总实体数。原件内保留分割体，不写出外部文件|
+|bodyCheck|实体名、验收字典、是否在最终重建后复验（默认 true），只验中间状态传 false|
+|sketchNormal|平面草图名、预期正法向、可选角度容差 °（默认 0.001）|
+
+bodyCheck 的 bounds 为三个方向的极小点和极大点，projections 按带符号轴给出预期最小和最大投影，on_surface 为必须落在实体表面的点。三者共用 tol mm，默认 0.001。旋转和封头凹凸方向要在非对称部位选多个辨向点，同时检查轴向投影，中心对称体单看包围盒无法辨向。另可给 volume（mm³）、volume_tol、material、rgb、transparency、mass_kg、mass_tol_kg。体积之和与总量交叉核对，材料及作用范围无法核实时不把默认密度当作实测质量。
+
+## 0.9 草图与制造
+
+- sketch 的 closed 后可附 auto_define=false，禁用自动补约束，仅靠显式关系和尺寸求解。默认兼容旧任务，仅在普通二维草图欠定义时补约束。禁止批量固定。草图 mode=strict 要求原生全定义，样条控制数据不能抵消欠定义。
+- 关系新增 coradial、horizontalPoints、verticalPoints、alongX、alongY、alongZ、mergePoints、pierce。选择可用 "origin"、[0,"Center"]、[0,"Major"]、[0,"Minor"]、[0,"Spline",1]。如 [["coincident",[0,"Center"],"origin"]]。三维方向关系使用 alongX 等。几何关系依赖选中对象类型，完成后检查审计记录中的关系数和求解结果。
+- 尺寸可写 [[0],null,16,"diameter","内径"]。位置 null 时根据几何边界和已有标注布置外侧标注，不能保证字体外框完全无碰撞。已有驱动尺寸可执行 ["nameDimension","管长","D1@筒身"]，后续按 管长@筒身 引用。
+- 样条图元可写 ["spline",[[0,0],[4,1],[8,0]],{},false,{"points":{"1":[4,2]},"handles":{"1":{"radial":30,"polar":90,"radius":12}}}]。points 使用 SW ModifyControlPoint 索引，handles 使用 SW 返回的 SplinePointNumber，角度 °、曲率半径 mm。控制点改变后必须按实际截面重新核对连接点、闭合与引导线。
+- folder 接收连续特征名称数组，以原生特征树文件夹分组。properties 接收文本字典，仅新增文档属性。不要填入未经确认的制造参数。
+- weldment 无参数，创建原生焊件标记。sectionMember 接收骨架草图名、本机绝对 SLDLFP 路径、端部枚举、角度、是否合并。cutList 无参数，更新自动切割清单并将分组名称和实体名写入 events。
+- sheetBase 接收草图名、厚度、内弯半径、拉伸长度、K 因子、是否翻转。仅用已知工艺参数。展开应另对照折弯表和实际展开尺寸。
+- SDK 在已保存且未修改的 Part 上调用 solidworks_direct.bodies.export_flat(part, 新DXF绝对路径, bend_lines=True) 输出单实体钣金展开。save_body(part, 实体名, 新SLDPRT绝对路径) 用 SaveToFile3 生成带外部引用的派生件，可能激活新文档，调用后重新检查活动文档与引用。整件中性格式导出仍用 exports。
+
+以上列出执行接口，实际验证范围以当前版本报告为准。原生方法签名依据本机 2024 Interop，选择标记可对照 [镜像](https://help.solidworks.com/2024/english/api/sldworksapi/solidworks.interop.sldworks~solidworks.interop.sldworks.ifeaturemanager~insertmirrorfeature2.html)、[拉伸作用范围](https://help.solidworks.com/2024/English/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SOLIDWORKS.Interop.sldworks.IFeatureManager~FeatureExtrusion3.html)、[移动复制](https://help.solidworks.com/2019/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IFeatureManager~InsertMoveCopyBody2.html)。

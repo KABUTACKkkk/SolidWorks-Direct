@@ -1,0 +1,82 @@
+{
+ "file": "Vb8a1ad3.SLDASM",
+ "project": "SW090_Vb8a1ad3",
+ "parts": {
+  "Vb8a1ad3Base": {
+   "ops": [
+    [
+     "circle",
+     "Round",
+     20,
+     0
+    ],
+    [
+     "boss",
+     "Solid",
+     "Round",
+     3
+    ]
+   ]
+  },
+  "Vb8a1ad3Pin": {
+   "ops": [
+    [
+     "circle",
+     "Round",
+     2,
+     12
+    ],
+    [
+     "boss",
+     "Solid",
+     "Round",
+     4
+    ]
+   ]
+  }
+ },
+ "items": [
+  [
+   "A",
+   "Vb8a1ad3Base",
+   0,
+   0,
+   0
+  ],
+  [
+   "B",
+   "Vb8a1ad3Pin",
+   0,
+   0,
+   3
+  ]
+ ],
+ "views": {},
+ "mode": "strict",
+ "mates": [
+  [
+   "lock",
+   "A",
+   [],
+   "B",
+   [],
+   {
+    "reason": "刚性焊接阵列种子，保持径向偏移"
+   }
+  ]
+ ],
+ "patterns": [
+  {
+   "type": "linear",
+   "seed": "B",
+   "count": 4,
+   "direction": [
+    "A",
+    [
+     3
+    ]
+   ],
+   "spacing": 8
+  }
+ ]
+}

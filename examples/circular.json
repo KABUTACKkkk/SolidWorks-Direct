@@ -1,0 +1,83 @@
+{
+ "file": "Ve1af4ad.SLDASM",
+ "project": "SW090_Ve1af4ad",
+ "parts": {
+  "Ve1af4adBase": {
+   "ops": [
+    [
+     "circle",
+     "Round",
+     20,
+     0
+    ],
+    [
+     "boss",
+     "Solid",
+     "Round",
+     3
+    ]
+   ]
+  },
+  "Ve1af4adPin": {
+   "ops": [
+    [
+     "circle",
+     "Round",
+     2,
+     12
+    ],
+    [
+     "boss",
+     "Solid",
+     "Round",
+     4
+    ]
+   ]
+  }
+ },
+ "items": [
+  [
+   "A",
+   "Ve1af4adBase",
+   0,
+   0,
+   0
+  ],
+  [
+   "B",
+   "Ve1af4adPin",
+   0,
+   0,
+   3
+  ]
+ ],
+ "views": {},
+ "mode": "strict",
+ "mates": [
+  [
+   "lock",
+   "A",
+   [],
+   "B",
+   [],
+   {
+    "reason": "刚性焊接阵列种子，保持径向偏移"
+   }
+  ]
+ ],
+ "patterns": [
+  {
+   "type": "circular",
+   "seed": "B",
+   "count": 4,
+   "axis": [
+    "A",
+    [
+     20,
+     0,
+     0
+    ]
+   ]
+  }
+ ]
+}

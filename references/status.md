@@ -1,25 +1,22 @@
-# 0.8.0 功能验证
+# 0.8.0 实测范围
 
-开发验证环境：SOLIDWORKS 2024 SP5。以下为原始本机开发记录中已经执行的验证项目。
+本机 2024 SP5，按具体输入记录，未做全量回归。
 
-| 功能 | 验证记录 |
-|---|---|
-| 参数化项目 | 一次端到端生成 7 种零件、子装配和总装，并生成几何导出文件。跨文件参数由 SDK 同步。 |
-| 草图审计 | 验证常规草图约束状态及复杂曲线状态读取。 |
-| 原生特征 | 验证螺旋扫描、旋转切除、参考面、镜像、线阵及孔特征。 |
-| 独立副本与回滚 | 验证重建、方程恢复及副本回滚。 |
-| 装配与位姿 | 验证装配配合、位姿检查与重建。 |
-| 材料和几何 | 验证材料属性读取、零件与总装质量检查和导出几何一致性。 |
-| 离线检查 | 验证数学运算、轮廓、参数依赖和过期检测。 |
+|模块|实测结果|边界|
+|---|---|---|
+|project|JetFan-55 模板一次端到端生成，7 种零件、子装配、总装、3 张图和 6 份 X_T|跨文件由 SDK 同步，原 SW 文件未原位改型|
+|审计|装配中 29 张，19 张常规完全定义，10 张截面欠定义，0 固定、0 冲突；独立 CLI 再次读回一致|strict 按规则不通过，engineering 明示例外|
+|组合轴|螺旋扫描凸台/切除、旋转切除、角度面、镜像、线阵、ISO M4x0.7 孔、孔定位修复及空间参考轴，最终 10/10 全定义|复杂轴抽壳失败，简单引导放样体抽壳成功|
+|引导与回滚|三圆截面加导线，重建通过；注入错误尺寸，方程恢复，副本回滚独立哈希相同|未强制触发每种内核错误或跨多件中途失败|
+|位姿|三个轴向旋转，距离 50、角度 45°、限位 40° 至 80°；重建和矩阵核对|距离方向用 FlipDimension 修正。未测试限位端点运动|
+|计算|6061、AISI 304、ABS，零件及总装质量与惯性；流体分区差集、交集合格|无工况求解。简化总装临时压缩销，保留销孔|
+|离线|主参数依赖、异常、轮廓、端点、模式、过期检测及旧数学测试|sync 跨版本选择性复用、断点恢复未在改型后再次完整运行|
+|待验证|复杂曲线全部原生约束、补充几何关系和特殊尺寸组合，薄壁、DXF、AP242、多配置|全原生曲线参数和工程图仍未完成|
 
-发布副本离线测试：13 项通过。
+## 实现来源
 
-## 实现参考
+本机 sldworks.tlb 和 swconst.tlb 为接口与枚举基准。仅检查相关入口和实现说明，无外部代码拼接或新服务依赖。
 
-本项目依据本机 SOLIDWORKS 类型库和 API 开发，以下项目为方法参考。原始开发记录注明未拼接其外部代码。
-
-- [CAD-Agent-Hub](https://github.com/Cai-aa/CAD-Agent-Hub)（MIT）：类型库查验及引用作用域。
-- [solidworks_mcp](https://github.com/rockandsalt/solidworks_mcp)（AGPL-3.0）：草图和关系操作思路；本项目不加载其加载项。
-- [claude-code-engineering-skills](https://github.com/cyounghabs/claude-code-engineering-skills)：API 方法参考。
-
-Python 依赖：[pywin32](https://github.com/mhammond/pywin32)、[Pillow](https://github.com/python-pillow/Pillow)。
+- [CAD-Agent-Hub](https://github.com/Cai-aa/CAD-Agent-Hub/tree/main/MCP/Solidworks) 的类型库查验和引用作用域思路适合复用，保留本地既有持久引用接口。仓库标注 MIT。
+- [solidworks_mcp](https://github.com/rockandsalt/solidworks_mcp) 的草图和关系操作依赖其加载项，说明面向 2025 及以后，仓库标注 AGPL-3.0。本项目不加载。
+- [工程技能中的 solidworks-api](https://github.com/cyounghabs/claude-code-engineering-skills/tree/main/solidworks-api) 以 2023 反射签名为基准，仅作方法参考，未确认可复用代码许可。

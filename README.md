@@ -1,6 +1,6 @@
 # SolidWorks Direct
 
-[简体中文](README.zh-CN.md) · **v0.8.0**
+[简体中文](README.zh-CN.md) · **v0.9.0**
 
 I'm a SOLIDWORKS enthusiast and spend a lot of time using it for everyday engineering work. I built this Skill to let AI agents work directly with SOLIDWORKS and automate the modeling tasks I repeat most often.
 
@@ -17,6 +17,30 @@ Features verified on SOLIDWORKS 2024 SP5:
 - Editing independent model copies and preserving the original files.
 - CAD geometry export and geometric consistency checks.
 - Automatic fluid-domain extraction and export of fluid-domain geometry for CFD simulation.
+
+## What's new in v0.9.0
+
+- Three native modeling workflows: **schematic**, **engineering** (default), and **manufacturing**. Choose the level of part separation and assembly detail for the job.
+- Multi-body parts with individually named bodies, colors and transparency.
+- Native extrusion, cuts, revolved features, sweeps and lofts, with sketch audits and rebuild checks.
+- Real assembly mates, nested subassemblies, and batch component insertion for large assemblies.
+- Checkpoint-based continuation of saved projects and synchronized changes to shared parameters in a separate project version.
+- Native drawing and BOM output for tested sample parts; orthographic views and isometric previews.
+- Project packaging, reference relocation and reopening verification.
+
+### Benchmarks
+
+SOLIDWORKS 2024 SP5, local native COM tests on independent sample projects. All five scale tests passed sketch audits, mate checks, static interference checks, save/reopen and reference verification.
+
+| Distinct part files | Component instances | Mates | Peak project windows | Total time |
+|---:|---:|---:|---:|---:|
+| 10 | 10 | 18 | 2 | 77.8 s |
+| 30 | 30 | 58 | 1 | 40.9 s |
+| 50 | 50 | 98 | 1 | 65.2 s |
+| 100 | 100 | 198 | 1 | 138.5 s |
+| 10 | 201 | 400 | 1 | 177.5 s |
+
+58/58 offline tests passed; 12/12 sample and legacy task syntax checks passed. The 30+ file cases used the native parameter-family and bulk insertion workflow; these timings are individual measured samples. See [verification report](reports/verification.md).
 
 ## Lower AI usage
 
@@ -44,7 +68,7 @@ py -3.12 -m venv "$HOME\.codex\venvs\solidworks-direct"
 
 Open SOLIDWORKS first, then ask your agent to use `$solidworks-direct`. See [SKILL.md](SKILL.md) for the local workflow and [verification notes](references/status.md) for the tested features.
 
-The default output location is the user's Documents folder under SolidWorks-Direct.
+The default output root is `D:\SW模型`; create this directory on a D: drive or specify an output directory supported by the task. Use a unique project name. For PDF analysis, install the optional PyMuPDF 1.25.5 dependency separately under its applicable license; see [drawing guide](references/drawing.md). For upgrades, retain a copy of your prior Skill folder outside the active Skills directories first.
 
 ## About
 

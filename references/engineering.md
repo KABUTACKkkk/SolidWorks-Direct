@@ -5,7 +5,7 @@
 - assemble 的 parts 可将独立零件定义替换为 {"reuse":"绝对路径.SLDPRT","sha256":"完整文件哈希"}。仅复制无依赖文件到新目标，要求磁盘内容已保存，目标名不能与打开文档冲突。局部改参数优先用 copyedit。
 - copyedit 直接运行，无需 validate。源文件已保存且当前激活，directory 必须全新。对外部引用用新前缀复制文件，再通过 ReplaceReferencedDocument 逐项改写并检查磁盘依赖和实际装配引用。拒绝同名歧义、缺失或越界引用。仅用于普通已解析本地零件和装配。虚拟、PDM、外部表格及多配置联动不在覆盖范围。失败副本不作交付，重新运行换目录。
 ```json
-{"source":"C:\\path\\to\\Demo\\Base.SLDPRT","directory":"C:\\path\\to\\Demo_copy","changes":{"Base.SLDPRT":{"mm":{"D1@Base":14},"suppress":{"Chamfer1":true}}}}
+{"source":"D:\\SW模型\\Demo\\Base.SLDPRT","directory":"D:\\SW模型\\Demo_copy","changes":{"Base.SLDPRT":{"mm":{"D1@Base":14},"suppress":{"Chamfer1":true}}}}
 ```
 changes 键为原文件名，可传 equations、expectSI、mm、suppress。false 解压缩。日志为新根文件旁的 .changes.json。副本写入目标由事务日志保护，详见[参数与审计](integrity.md)。
 - build、assemble 与 parts 支持 exports 数组，如 ["x_t","step","stl","igs",{"ext":"stp","ap":242}]。STEP 默认 AP214，242 走 PublishSTEP242File，需对应 MBD 许可。平面 DXF 限保存过的零件，如 {"ext":"dxf","face":{"plane":[[0,0,1],0]}}。导出拒绝覆盖并恢复 STEP 设置。装配 STL 分件行为受本机设置影响。

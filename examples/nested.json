@@ -1,0 +1,99 @@
+{
+ "file": "Vbcfc1ea.SLDASM",
+ "project": "SW090_Vbcfc1ea",
+ "parts": {
+  "Vbcfc1eaCore": {
+   "ops": [
+    [
+     "circle",
+     "Round",
+     10,
+     0
+    ],
+    [
+     "boss",
+     "Solid",
+     "Round",
+     3
+    ]
+   ]
+  },
+  "Vbcfc1eaEnd": {
+   "ops": [
+    [
+     "circle",
+     "Round",
+     5,
+     0
+    ],
+    [
+     "boss",
+     "Solid",
+     "Round",
+     2
+    ]
+   ]
+  }
+ },
+ "subassemblies": {
+  "Vbcfc1eaModule": {
+   "items": [
+    [
+     "A",
+     "Vbcfc1eaCore",
+     0,
+     0,
+     0
+    ],
+    [
+     "B",
+     "Vbcfc1eaEnd",
+     0,
+     0,
+     3
+    ]
+   ],
+   "mates": [
+    [
+     "concentric",
+     "A",
+     [
+      10,
+      0,
+      0
+     ],
+     "B",
+     [
+      5,
+      0,
+      0
+     ],
+     true
+    ],
+    [
+     "coincident",
+     "A",
+     [
+      3
+     ],
+     "B",
+     [
+      0
+     ]
+    ]
+   ]
+  }
+ },
+ "items": [
+  [
+   "Module",
+   "Vbcfc1eaModule",
+   0,
+   0,
+   0
+  ]
+ ],
+ "mates": [],
+ "views": {},
+ "mode": "strict"
+}

@@ -2,13 +2,14 @@
 
 import math
 
-from .core import Owned, features, get, pc, require
+from .core import Owned, features, get, pc, ref, require
 from .features import Mechanical
+from .bodies import BodyOperations, selection
 from .geometry import dot
 from .sketch import Sketch
 
 
-class Part(Sketch, Mechanical, Owned):
+class Part(Sketch, Mechanical, BodyOperations, Owned):
     def __init__(self, session, doc, path):
         super().__init__(session, doc, path)
         self.planes = []
@@ -25,6 +26,8 @@ class Part(Sketch, Mechanical, Owned):
         self.flex = set()
         self.mode = "engineering"
         self.proofs = {}
+        self.body_styles = {}
+        self.final_checks = []
 
     def _start(self, name):
         d = self.guard()
@@ -40,6 +43,9 @@ class Part(Sketch, Mechanical, Owned):
         require(f is not None, "创建失败 " + name)
         f.Name = name
         require(f.Name == name, "重命名失败 " + name)
+        warning = ref(pc.VT_BOOL)
+        code = f.GetErrorCode2(warning)
+        require(not code and not warning.value, f"{name}: feature {code}, warning {warning.value}")
         self.names.append(name)
         return name
 
@@ -126,14 +132,16 @@ class Part(Sketch, Mechanical, Owned):
 
         return self._profile(name, z, draw, (x, y))
 
-    def extrude(self, name, profile, depth=None, cut=False, merge=True):
+    def extrude(self, name, profile, depth=None, cut=False, merge=True, scope=None, reverse=False):
         require((depth is not None and depth > 0) or (cut and depth is None), "无效深度")
         d = self._start(name)
         self._pick(profile)
+        if scope is not None:
+            selection(d, scope, 8)
         args = (
             True,
             False,
-            cut,
+            bool(cut) != bool(reverse),
             int(depth is None),
             0,
             (depth or 1) / 1000,
@@ -151,9 +159,9 @@ class Part(Sketch, Mechanical, Owned):
         )
         fm = d.FeatureManager
         if cut:
-            f = fm.FeatureCut3(*args, False, True, True, True, True, False, 0, 0.0, False)
+            f = fm.FeatureCut3(*args, False, True, scope is None, True, True, False, 0, 0.0, False)
         else:
-            f = fm.FeatureExtrusion2(*args, merge, True, True, 0, 0.0, False)
+            f = fm.FeatureExtrusion2(*args, merge, True, scope is None, 0, 0.0, False)
         return self._record(f, name)
 
     def circular(self, name, seed, axis, count):

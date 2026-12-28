@@ -40,11 +40,16 @@ OPS.update(
 )
 
 
+from solidworks_direct.bodies import NATIVE_OPS
+from solidworks_direct.planning import planning, FIELDS
+OPS.update(NATIVE_OPS)
+
 def plan(job):
+    planning(job)
     require(
         set(job)
         <= set(
-            "project file directory ops params edits expect equations solids diameter expectSI exports mode material".split()
+            "project file directory ops params edits expect equations solids diameter expectSI exports mode material custom_properties standard_views".split()+FIELDS
         ),
         "未知任务字段",
     )
@@ -96,6 +101,8 @@ def plan(job):
             args = args[:1]
         method = getattr(Part, OPS[op])
         inspect.signature(method).bind(None, name, *args, **kwargs)
+        from solidworks_direct.bodies import validate_native
+        validate_native(op,args)
         actions.append((method, name, args, kwargs))
         names.add(name.casefold())
     require(actions, "空任务")
@@ -109,9 +116,9 @@ def verify(part, row, expected):
             f"包围盒不符 {row['size_mm']}",
         )
     if expected.get("cylinders"):
-        (body,) = part.guard().GetBodies2(0, False)
+        bodies = part.guard().GetBodies2(0, False)
         diameters = []
-        for face in get(body, "GetFaces"):
+        for face in (f for body in bodies for f in get(body,"GetFaces")):
             surface = get(face, "GetSurface")
             if get(surface, "IsCylinder"):
                 diameters.append(round(get(surface, "CylinderParams")[6] * 2000, 5))
@@ -140,15 +147,17 @@ def build(job, pid):
             row.setdefault("parameters_mm", {})[key] = v
 
     s = connect(pid)
+    audit["planning"]=s.manager.configure(job,path.parent)
     before = s.documents()
     part = s.new_part(path)
-    part.mode = job.get("mode", "engineering")
+    part.mode = audit["planning"]["mode"]
     audit.update(before=before, pid=s.pid, version=s.version, events=part.events)
     mark("connect_new")
     try:
         for method, name, args, kwargs in actions:
             audit["step"] = name
             method(part, name, *args, **kwargs)
+            s.manager.refresh(part.doc)
         if job.get("diameter"):
             from solidworks_direct.parameters import diameter
 
@@ -162,6 +171,8 @@ def build(job, pid):
 
             assign(part, job["material"])
             audit["properties"] = properties(part.doc)
+        from solidworks_direct.production import annotate
+        annotate(part,job)
         mark("build")
         audit["step"] = "audit"
         if job.get("edits"):
@@ -188,6 +199,9 @@ def build(job, pid):
         from solidworks_direct.exchange import export_list
 
         audit["exports"] = export_list(part, job.get("exports", []))
+        for label,number in job.get("standard_views",{}).items():
+            project_path("views",label+".png")
+            part.capture(path.parent/(label+".png"),number)
         audit["image"] = part.capture(path.with_suffix(".png"), 7)
         part.save()
         audit["after"] = s.documents()
@@ -221,6 +235,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "action",
         choices=[
+            "pack","check-pack","relocate","dependencies","repair","plan","diagnose","drawing","production","qualify",
             "build",
             "inspect",
             "assemble",
@@ -239,16 +254,57 @@ if __name__ == "__main__":
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--mode", choices=["strict", "engineering", "relaxed"], default="engineering")
     parser.add_argument("--resume")
+    parser.add_argument("--output",type=Path,help="plan: compile structural fragments to a NEW job")
     args = parser.parse_args()
     try:
-        if args.action in ("project", "sync", "stale"):
+        if args.action=="diagnose":
+            from solidworks_direct.runtime import diagnostics
+            result=diagnostics(args.pid)
+        elif args.action in ("pack","check-pack","relocate","dependencies"):
+            from workflow import command
+            result=command(args.action,args.job,args.pid)
+        elif args.action in ("plan","drawing","production","qualify"):
+            data=json.loads(Path(args.job).read_text(encoding="utf-8-sig"))
+            if args.action=="plan":
+                if "master" in data:
+                    from solidworks_direct.master import resolve
+                    params,data=resolve(data)
+                    data["params"]=params
+                result=planning(data)
+                if args.output:
+                    from solidworks_direct.planning import compile_structure
+                    import tempfile
+                    compiled=compile_structure(data)
+                    with tempfile.TemporaryDirectory() as tmp:
+                        probe=dict(compiled,directory=tmp)
+                        if "parts" in probe:
+                            from assembly import validate
+                            validate(probe,plan)
+                        else:
+                            plan(probe)
+                    with args.output.open("x",encoding="utf8") as stream:
+                        json.dump(compiled,stream,ensure_ascii=False,indent=1)
+                    result=dict(output=str(args.output),groups=result["groups"],modeling_mode=result["modeling_mode"])
+            elif args.action=="drawing":
+                from solidworks_direct.drawing import analyze
+                result=analyze(data)
+            elif args.action=="production":
+                from solidworks_direct.production import production
+                result=production(data,args.pid)
+            else:
+                from qualify import qualify
+                result=qualify(data,args.pid,plan)
+        elif args.action in ("project", "sync", "stale","repair"):
             from project import run
 
             from solidworks_direct.master import stale
 
             path = Path(args.job).resolve()
             data = json.loads(path.read_text(encoding="utf-8-sig"))
-            if args.action == "sync":
+            if args.action=="repair":
+                from project import repair
+                result=repair(data,args.resume,args.pid,plan)
+            elif args.action == "sync":
                 from project import sync
 
                 result = sync(data, path.parent, args.pid, plan)
@@ -299,6 +355,7 @@ if __name__ == "__main__":
                 _, job = resolve(job)
             import tempfile
 
+            planning(job)
             with tempfile.TemporaryDirectory() as folder:
                 if "parts" in job:
                     from assembly import validate

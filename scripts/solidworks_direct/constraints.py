@@ -21,6 +21,14 @@ REL = {
     "collinear": "COLINEAR",
     "equal": "SAMELENGTH",
     "midpoint": "ATMIDDLE",
+    "coradial": "CORADIAL",
+    "alongX": "ALONGX3D",
+    "alongY": "ALONGY3D",
+    "alongZ": "ALONGZ3D",
+    "mergePoints": "MERGEPOINTS",
+    "pierce": "ATPIERCE",
+    "horizontalPoints": "HORIZONTALPOINTS2D",
+    "verticalPoints": "VERTICALPOINTS2D",
 }
 
 
@@ -58,7 +66,8 @@ def prepare(items, tol=1e-5):
             ps[0] = snap(ps[0])
             ps[-1] = snap(ps[-1])
             require(all(math.dist(p, q) > tol for p, q in zip(ps, ps[1:])), "duplicate spline point")
-            a = [ps, {}, len(a) > 2 and a[2]]
+            require(len(a) <= 4, "unexpected spline options")
+            a = [ps, {}, len(a) > 2 and a[2], a[3] if len(a) == 4 else {}]
         rows.append((kind, a))
 
     def det(a, b, c):
@@ -72,6 +81,78 @@ def prepare(items, tol=1e-5):
                     "crossing straight segments",
                 )
     return rows
+
+
+def validate_relations(rows, relations):
+    pinned = set()
+    for kind, *ids in relations:
+        require(kind in REL and ids, f"invalid sketch relation {kind}")
+        if kind == "fixed":
+            for item in ids:
+                pinned.add(item if isinstance(item, int) else item[0])
+    require(len(pinned) <= 1 and len(pinned) < len(rows), "batch/all fixed is forbidden")
+
+
+def control_spline(spline, options, local):
+    """Explicit native handle edits. Handle IDs are SW SplinePointNumber values."""
+    require(set(options) <= {"points", "handles"}, "unknown spline control")
+    for key, point in options.get("points", {}).items():
+        index = int(key)
+        require(index >= 0 and spline.ModifyControlPoint(index, *local(point)), f"spline point {key}")
+    if options.get("handles"):
+        handles = {h.SplinePointNumber: h for h in get(spline, "GetSplineHandles") or ()}
+        for key, spec in options["handles"].items():
+            require(int(key) in handles and spec and set(spec) <= {"radial", "polar", "radius"},
+                    f"spline handle {key}, available {list(handles)}")
+            h = handles[int(key)]
+            h.Editable = True
+            for item, value in spec.items():
+                require(math.isfinite(value), "invalid spline handle")
+                if item == "radius":
+                    require(value > 0, "radius must be positive")
+                    h.CurvatureControlled = True
+                    h.RadiusOfCurvature = value / 1000
+                    require(abs(h.RadiusOfCurvature - value / 1000) < 1e-7, f"handle {key} radius")
+                else:
+                    h.TangentDriving = True
+                    attr = "TangentRadialDirection" if item == "radial" else "TangentPolarDirection"
+                    angle = math.radians(value)
+                    setattr(h, attr, angle)
+                    require(abs(math.remainder(getattr(h, attr) - angle, math.tau)) < 1e-7,
+                            f"handle {key} {item}")
+
+
+def planned_dimensions(rows, dims):
+    """Greedy external lanes for automatic dimension text, including manual obstacles."""
+    anchors = []
+    for kind, a in rows:
+        if kind == "circle":
+            x, y = a[0][:2]
+            anchors += [(x - a[1], y - a[1]), (x + a[1], y + a[1])]
+        elif kind == "spline":
+            anchors.extend(p[:2] for p in a[0])
+        else:
+            anchors.extend(p[:2] for p in a if isinstance(p, (list, tuple)))
+    require(anchors, "no sketch geometry")
+    xs, ys = zip(*anchors)
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    pitch = max(5.0, 0.08 * max(x1 - x0, y1 - y0))
+    occupied = [pos[:2] for _, pos, *_ in dims if pos is not None]
+    for ids, pos, value, *tail in dims:
+        require(len(tail) <= 2, "dimension arguments")
+        if pos is None:
+            k = tail[0] if tail else "length"
+            for i in range(1, len(occupied) * 2 + 3):
+                if k == "vertical":
+                    pos = [x0 - pitch * i, (y0 + y1) / 2]
+                elif k in ("diameter", "radius", "angle"):
+                    pos = [x1 + pitch * i, y1 + pitch * i]
+                else:
+                    pos = [(x0 + x1) / 2, y0 - pitch * i]
+                if all(math.dist(pos, p) >= pitch * 0.99 for p in occupied):
+                    break
+            occupied.append(pos)
+        yield [ids, pos, value, *tail]
 
 
 def native_dimensions(d, select, dims, local):
@@ -93,6 +174,11 @@ def native_dimensions(d, select, dims, local):
         dd = getattr(d, fn)(*local(pos))
         require(dd, "failed dimension " + k)
         dim = dd.GetDimension2(0)
+        if len(kind) == 2:
+            label = kind[1]
+            require(label and "@" not in label, "dimension name")
+            dim.Name = label
+            require(dim.Name == label, f"dimension rename {label}")
         target = math.radians(value) if k == "angle" else value / 1000
         require(
             dim.DrivenState == 2
@@ -102,14 +188,14 @@ def native_dimensions(d, select, dims, local):
         )
 
 
-def finish(part, name, space=False, curved=False, anchor=None):
+def finish(part, name, space=False, curved=False, anchor=None, auto_define=True):
     d = part.doc
     sm = d.SketchManager
     sk = sm.ActiveSketch
     d.ClearSelection2(True)
     before = status(sk)
     auto = None
-    if before[0] == 2 and not curved and not space:
+    if before[0] == 2 and not curved and not space and auto_define:
         # Infer H/V, tangency, coincidence, concentricity, avoiding spurious equal sizes.
         auto = sm.FullyDefineSketch(True, True, 2 | 4 | 8 | 64 | 512, True, 0, NULL, 0, NULL, 0, 0)
         d.ClearSelection2(True)
